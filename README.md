@@ -21,3 +21,5 @@ do not influence each other.
 | 03 | Lazy initialization without memory barriers | Skipped on x86/x64: these CPUs never reorder two loads, and the current JIT does not cache the field, so the bug cannot be observed there. It can still show on ARM64. The code is wrong on every platform. |
 | 04 | A stop flag that the JIT hoists out of the loop | Needs optimized code (see above). |
 | 05 | Cache-friendly traversal of a 2D array | The first run writes a `benchmark` file to the output folder and fails. Later runs pass when the code is at least 3 times faster. Record the benchmark with the original code; delete `bin/*/net11.0/benchmark` to record it again. |
+
+Site: https://jhgbrt.github.io/ConcurrencyLabs/
