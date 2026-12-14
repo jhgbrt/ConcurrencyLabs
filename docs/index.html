@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ConcurrencyLabs</title>
+<meta name="description" content="Five failing unit tests about concurrency and memory behaviour in .NET. Find out why they fail, then make them pass.">
+<style>
+  :root {
+    --bg: #faf8f4; --fg: #1d1c1a; --muted: #6b665e; --line: #e2ddd3;
+    --card: #ffffff; --accent: #b4441f; --code-bg: #f1ede5; --ok: #2f6b3a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161513; --fg: #ece8e1; --muted: #a39d93; --line: #2e2b27;
+      --card: #1e1c1a; --accent: #ef7d55; --code-bg: #262320; --ok: #7cc48a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.6 Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 22px 80px; }
+  code, pre, .mono { font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", Menlo, monospace; font-size: 0.86em; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+  pre code { background: none; padding: 0; font-size: 1em; }
+  a { color: var(--accent); }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 28px; margin-bottom: 36px; }
+  .kicker { color: var(--accent); letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.78em; }
+  h1 { font-size: 2.5em; line-height: 1.1; margin: 8px 0 14px; letter-spacing: -0.01em; }
+  h2 { font-size: 1.35em; margin: 0 0 6px; }
+  .lede { font-size: 1.12em; color: var(--muted); margin: 0; }
+  .run { margin: 34px 0 44px; }
+  .run p { margin: 0 0 10px; }
+  .lab { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 24px 26px; margin: 0 0 22px; }
+  .lab .num { color: var(--accent); font-weight: 600; margin-right: 6px; }
+  .lab .note { color: var(--muted); font-size: 0.93em; border-left: 3px solid var(--line); padding-left: 12px; }
+  .q { font-style: italic; }
+  details { border-top: 1px dashed var(--line); margin-top: 16px; padding-top: 12px; }
+  summary { cursor: pointer; color: var(--accent); font-size: 0.95em; }
+  summary::marker { color: var(--muted); }
+  details[open] summary { margin-bottom: 8px; }
+  footer { color: var(--muted); font-size: 0.9em; border-top: 1px solid var(--line); padding-top: 22px; margin-top: 44px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="kicker mono">.NET 11 · xUnit v3</div>
+    <h1>ConcurrencyLabs</h1>
+    <p class="lede">Five unit tests about concurrency and memory behaviour in .NET. Every test fails on purpose.
+      Find out why it fails, then change the code so that it passes.</p>
+  </header>
+
+  <section class="run">
+    <p>You need the .NET 11 SDK. Clone the repository and run the tests:</p>
+<pre><code>git clone https://github.com/jhgbrt/ConcurrencyLabs.git
+cd ConcurrencyLabs
+dotnet test</code></pre>
+    <p>The project always builds with JIT optimizations on, also in Debug, because some of these bugs only show up in
+      optimized code. The tests run one at a time, so the labs do not influence each other.</p>
+  </section>
+
+  <article class="lab" id="lab01">
+    <h2><span class="num mono">01</span>Counting from two threads</h2>
+    <p>Two tasks each increment a shared static <code>int</code> ten million times. The test expects twenty million.</p>
+<pre><code>static void count()
+{
+    for (int i = 0; i < max; i++)
+        counter++;
+}</code></pre>
+    <p class="q">Why is the result lower than expected? How can you correct it?</p>
+    <details>
+      <summary>Explanation (spoiler)</summary>
+      <p><code>counter++</code> is three steps: read the value, add one, write it back. When both threads read the same
+        value, both write back the same result, and one increment is lost.</p>
+      <p>Use <code>Interlocked.Increment(ref counter)</code>, or a <code>lock</code>. It is faster still to let each
+        thread count in a local variable and add its total to the counter once.</p>
+    </details>
+  </article>
+
+  <article class="lab" id="lab02">
+    <h2><span class="num mono">02</span>Torn reads</h2>
+    <p>One thread keeps writing either all zeros or all ones to a 16-byte struct. Another thread reads it and expects
+      to see only one of those two values.</p>
+<pre><code>s_x = (i &amp; 1) == 0 ? Zero : Ones;   // thread A
+Pair x = s_x;                       // thread B
+if (x.A != x.B) throw ...</code></pre>
+    <p class="q">Why does the reader see a mix of both values? How can you fix it?</p>
+    <p class="note">On a 32-bit process, a plain <code>long</code> tears in the same way.</p>
+    <details>
+      <summary>Explanation (spoiler)</summary>
+      <p>The CPU writes at most one machine word (8 bytes on x64) atomically. The struct is copied with more than one
+        store, so the reader can run between those stores and see half of the old value and half of the new one.</p>
+      <p>Protect both the write and the read with the same <code>lock</code>. Another option is to make the value an
+        immutable class and swap the reference: assigning a reference is always atomic. For a <code>long</code> on
+        32-bit, use <code>Interlocked.Read</code> and <code>Interlocked.Exchange</code>.</p>
+    </details>
+  </article>
+
+  <article class="lab" id="lab03">
+    <h2><span class="num mono">03</span>Lazy initialization without barriers</h2>
+    <p>Several threads call <code>GetInt()</code> on a shared object, which sets <code>_value</code> to 42 the first
+      time and then sets <code>_initialized</code>. Every call is expected to return 42.</p>
+<pre><code>if (!_initialized)      // read 1
+{
+    _value = 42;
+    _initialized = true;
+    return _value;
+}
+return _value;          // read 2</code></pre>
+    <p class="q">Why can a thread get 0? How can you fix the class? How <em>should</em> you fix it?</p>
+    <p class="note">This test is skipped on x86 and x64. These CPUs never reorder two loads, and the current JIT does
+      not keep <code>_value</code> in a register, so the bug cannot be observed there. It can still show on ARM64
+      (Apple Silicon, Windows on ARM, AWS Graviton). The code is wrong on every platform.</p>
+    <details>
+      <summary>Explanation (spoiler)</summary>
+      <p>Without a memory barrier, nothing guarantees that a thread which sees <code>_initialized == true</code> also
+        sees <code>_value == 42</code>. The CPU or the JIT can read <code>_value</code> before
+        <code>_initialized</code>, and then return the old value 0.</p>
+      <p>Marking <code>_initialized</code> as <code>volatile</code> fixes it: earlier writes are never moved past a
+        volatile write, and later reads are never moved before a volatile read. The better fix is not to write this code at
+        all: use <code>Lazy&lt;T&gt;</code> or <code>LazyInitializer.EnsureInitialized</code>.</p>
+    </details>
+  </article>
+
+  <article class="lab" id="lab04">
+    <h2><span class="num mono">04</span>A stop flag that never stops</h2>
+    <p>A worker loops until a static <code>bool</code> is set. The test sets the flag and gives the worker half a
+      second to stop.</p>
+<pre><code>while (!_stopping)
+{
+    i++;
+}</code></pre>
+    <p class="q">Why does the worker keep running? How do you fix it?</p>
+    <details>
+      <summary>Explanation (spoiler)</summary>
+      <p>The loop body does not write <code>_stopping</code>, so the optimizing JIT reads it once, before the loop,
+        and keeps that value in a register. The loop then never sees the change. Unoptimized code reads the field on
+        every pass, which is why the bug does not show without optimizations.</p>
+      <p>Mark the field <code>volatile</code>, or read it with <code>Volatile.Read</code>. For real code, use a
+        <code>CancellationToken</code>.</p>
+    </details>
+  </article>
+
+  <article class="lab" id="lab05">
+    <h2><span class="num mono">05</span>Walking a 2D array</h2>
+    <p>The test fills a 10,000 × 10,000 <code>int[,]</code> and must become at least 3 times faster than the original
+      code.</p>
+<pre><code>for (int column = 0; column &lt; dimension; column++)
+    for (int row = 0; row &lt; dimension; row++)
+        matrix[row, column] = row * column;</code></pre>
+    <p class="q">Why is this slow? How can you make it at least three times faster?</p>
+    <p class="note">The first run writes a <code>benchmark</code> file to the output folder and fails. Record it with
+      the original code. Delete <code>bin/*/net11.0/benchmark</code> to record it again.</p>
+    <details>
+      <summary>Explanation (spoiler)</summary>
+      <p>.NET stores a 2D array row by row. The inner loop changes <code>row</code>, so every step jumps 40,000 bytes
+        ahead in memory, and almost every write misses the CPU cache.</p>
+      <p>Swap the loops so the inner loop walks along a row. The writes are then consecutive in memory, and each cache
+        line is used fully. On a typical x64 machine this is about 5 times faster.</p>
+    </details>
+  </article>
+
+  <footer>
+    Source code: <a href="https://github.com/jhgbrt/ConcurrencyLabs">github.com/jhgbrt/ConcurrencyLabs</a>
+  </footer>
+</main>
+</body>
+</html>

@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -15,7 +14,6 @@ namespace ConcurrencyLabs
         public void __01__Counter_WhenIncrementedSameAmountFromTwoThreads_ShouldResultInTwiceTheCount()
         {
             counter = 0;
-            var sw = Stopwatch.StartNew();
 
             // start 2 threads, each incrementing the counter "max" times
             var t1 = Task.Run((Action) count);
