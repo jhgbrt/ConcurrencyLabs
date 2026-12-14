@@ -39,7 +39,7 @@ namespace ConcurrencyLabs
             if (!File.Exists(benchmark))
             {
                 File.WriteAllText(benchmark, elapsed.Ticks.ToString());
-                throw new Exception("benchmark has been written; modify the code to improve performance x5");
+                throw new Exception("benchmark has been written; modify the code to improve performance x3");
             }
             else
             {

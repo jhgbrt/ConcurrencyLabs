@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -31,6 +32,14 @@ namespace ConcurrencyLabs
         [Fact]
         public void __03__GetInt_WhenCalledFromMultipleThreads_ShouldAlwaysReturnSameValue()
         {
+            // x86/x64 never reorder two loads, and the current JIT does not cache _value
+            // in a register, so this bug cannot be observed there. ARM64 (Apple Silicon,
+            // Windows on ARM, AWS Graviton, ...) has a weaker memory model and may reorder.
+            // The code is still wrong on every platform: answer the questions below anyway.
+            Assert.SkipWhen(
+                RuntimeInformation.ProcessArchitecture is Architecture.X86 or Architecture.X64,
+                "Only reproducible on weakly ordered CPUs such as ARM64; read the code and answer the questions.");
+
             const int max = 100000; // if this test does not systematically fail, increase this value with an order of magnitude
             for (int i = 0; i < max; i++)
                 DoTest(i);
@@ -58,8 +67,7 @@ namespace ConcurrencyLabs
             // How SHOULD you fix it?
             if (results.Any(i => i != 42))
             {
-                var message = string.Format($"FAILED after {n} times: {0}", string.Join(",", results));
-                throw new Exception(message);
+                throw new Exception($"FAILED after {n} times: {string.Join(",", results)}");
             }
         }
 
