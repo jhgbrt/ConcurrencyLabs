@@ -5,49 +5,116 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ConcurrencyLabs</title>
 <meta name="description" content="Five failing unit tests about concurrency and memory behaviour in .NET. Find out why they fail, then make them pass.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b3fd9'/%3E%3Cpath d='M12 8v16M20 8v16' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
 <style>
+  /* jhgbrt design system (see jhgbrt.github.io). Light and dark follow the reader's setting. */
   :root {
-    --bg: #faf8f4; --fg: #1d1c1a; --muted: #6b665e; --line: #e2ddd3;
-    --card: #ffffff; --accent: #b4441f; --code-bg: #f1ede5; --ok: #2f6b3a;
+    color-scheme: light dark;
+    --bg: #f2f3f7; --surface: #ffffff; --surface-2: #f7f7fb; --raised: #ebeaf2;
+    --ink: #16152b; --heading: #16152b; --muted: #5e5c74; --rule: #dcdbe8; --rule-strong: #c9c7db;
+    --accent: #5b3fd9; --accent-strong: #4a2fc4; --accent-soft: #e6e1fb; --on-accent: #ffffff;
+    --code-bg: #1b1932;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #161513; --fg: #ece8e1; --muted: #a39d93; --line: #2e2b27;
-      --card: #1e1c1a; --accent: #ef7d55; --code-bg: #262320; --ok: #7cc48a;
+      --bg: #131226; --surface: #1b1932; --surface-2: #221f40; --raised: #221f40;
+      --ink: #eceaf7; --heading: #f6f5fc; --muted: #a29fbb; --rule: #2b2947; --rule-strong: #3a3760;
+      --accent: #9d88ff; --accent-strong: #c9bcff; --accent-soft: #2a2450; --on-accent: #131226;
+      --code-bg: #1d1b38;
     }
+  }
+  :root {
+    --code-text: #e6e3f5;
+    --sans: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; background: var(--bg); color: var(--fg);
-    font: 17px/1.6 Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.65 var(--sans); -webkit-font-smoothing: antialiased;
   }
-  main { max-width: 760px; margin: 0 auto; padding: 56px 22px 80px; }
-  code, pre, .mono { font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", Menlo, monospace; font-size: 0.86em; }
-  code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
-  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
-  pre code { background: none; padding: 0; font-size: 1em; }
-  a { color: var(--accent); }
-  header { border-bottom: 1px solid var(--line); padding-bottom: 28px; margin-bottom: 36px; }
-  .kicker { color: var(--accent); letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.78em; }
-  h1 { font-size: 2.5em; line-height: 1.1; margin: 8px 0 14px; letter-spacing: -0.01em; }
-  h2 { font-size: 1.35em; margin: 0 0 6px; }
-  .lede { font-size: 1.12em; color: var(--muted); margin: 0; }
-  .run { margin: 34px 0 44px; }
-  .run p { margin: 0 0 10px; }
-  .lab { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 24px 26px; margin: 0 0 22px; }
-  .lab .num { color: var(--accent); font-weight: 600; margin-right: 6px; }
-  .lab .note { color: var(--muted); font-size: 0.93em; border-left: 3px solid var(--line); padding-left: 12px; }
-  .q { font-style: italic; }
-  details { border-top: 1px dashed var(--line); margin-top: 16px; padding-top: 12px; }
-  summary { cursor: pointer; color: var(--accent); font-size: 0.95em; }
+  a { color: var(--accent); text-underline-offset: .18em; text-decoration-thickness: 1px; }
+  a:hover { color: var(--accent-strong); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding-inline: 28px; }
+  .skip { position: absolute; left: -999px; top: .5rem; z-index: 10; background: var(--accent); color: var(--on-accent); padding: .4rem .8rem; border-radius: 6px; }
+  .skip:focus { left: .5rem; }
+
+  /* Header */
+  .site-header { background: var(--surface); border-bottom: 1px solid var(--rule); }
+  .site-header .wrap { display: flex; align-items: center; gap: 1.5rem; min-height: 4.25rem; }
+  .brand-group { display: flex; align-items: center; gap: .6rem; font-weight: 800; font-size: 1.06rem; letter-spacing: -.02em; white-space: nowrap; }
+  .home-link, .brand { display: flex; align-items: center; gap: .6rem; min-height: 2.5rem; color: var(--heading); text-decoration: none; }
+  .home-link:hover, .brand:hover { color: var(--accent); }
+  .mark { width: 1.75rem; height: 1.75rem; flex: none; }
+  .brand-group .slash { color: var(--muted); font-weight: 400; }
+  .header-link { margin-left: auto; display: inline-flex; align-items: center; min-height: 2.5rem; padding: .35rem .8rem; border: 1px solid var(--rule); border-radius: 8px; color: var(--muted); text-decoration: none; font-size: .9rem; font-weight: 500; }
+  .header-link:hover { color: var(--heading); border-color: var(--rule-strong); }
+
+  /* Content */
+  main { padding-top: 3.5rem; padding-bottom: 4rem; }
+  .prose { max-width: 48rem; }
+  h1, h2 { color: var(--heading); text-wrap: balance; }
+  h1 { font-size: clamp(2.25rem, 4vw, 3.25rem); font-weight: 800; line-height: 1.05; letter-spacing: -.04em; margin: .6rem 0 1.1rem; }
+  h2 { font-size: 1.375rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; margin: 0 0 .7rem; display: flex; align-items: baseline; gap: .7rem; }
+  .intro { border-bottom: 1px solid var(--rule); padding-bottom: 2rem; margin-bottom: 2.25rem; }
+  .kicker { font: 600 .72rem var(--mono); font-variant-ligatures: none; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-strong); }
+  .lede { font-size: 1.2rem; line-height: 1.55; color: var(--muted); margin: 0; }
+  p { margin: 0 0 1rem; }
+  code, pre, .mono { font-family: var(--mono); font-variant-ligatures: none; }
+  code { font-size: .86em; background: var(--accent-soft); color: var(--accent-strong); padding: .12em .38em; border-radius: 6px; }
+  pre { margin: 1rem 0 1.2rem; padding: 1.1rem 1.4rem; border-radius: 14px; background: var(--code-bg); color: var(--code-text); overflow-x: auto; font-size: .84rem; line-height: 1.65; tab-size: 4; }
+  pre code { background: none; color: inherit; padding: 0; border-radius: 0; font-size: 1em; }
+  .run { margin: 0 0 2.75rem; }
+  .run p { margin: 0 0 .8rem; }
+  .lab { background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; padding: 1.5rem 1.6rem; margin: 0 0 1.4rem; scroll-margin-top: 1rem; }
+  .lab .num { flex: none; font: 600 .8rem var(--mono); padding: .2rem .45rem; border-radius: 6px; background: var(--accent-soft); color: var(--accent-strong); }
+  .lab .q { font-weight: 500; color: var(--heading); }
+  .lab .note { background: var(--accent-soft); border-radius: 8px; padding: .8rem 1rem; font-size: .93rem; }
+  .lab .note::before { content: "Note"; display: block; margin-bottom: .2rem; font: 600 .72rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent-strong); }
+  .lab .note code { background: var(--surface); }
+  details { border-top: 1px solid var(--rule); margin-top: 1.2rem; padding-top: .9rem; }
+  summary { cursor: pointer; color: var(--accent); font-weight: 700; font-size: .95rem; min-height: 1.75rem; }
+  summary:hover { color: var(--accent-strong); }
   summary::marker { color: var(--muted); }
-  details[open] summary { margin-bottom: 8px; }
-  footer { color: var(--muted); font-size: 0.9em; border-top: 1px solid var(--line); padding-top: 22px; margin-top: 44px; }
+  details[open] summary { margin-bottom: .6rem; }
+  details p:last-child { margin-bottom: 0; }
+
+  /* Footer */
+  .site-footer { border-top: 1px solid var(--rule); color: var(--muted); font-size: .85rem; }
+  .site-footer .wrap { display: flex; flex-direction: column; gap: 1rem; padding-top: 1.3rem; padding-bottom: 2.5rem; }
+  .site-footer a { color: var(--muted); }
+  .site-footer a:hover { color: var(--accent-strong); }
+  .family { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.1rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+  .family a { color: var(--ink); font-weight: 500; }
+  .family .home-link { display: inline; min-height: 0; font-weight: 800; letter-spacing: -.02em; color: var(--heading); }
+
+  @media (max-width: 640px) {
+    .wrap { padding-inline: 18px; }
+    .brand-group .home-link span { display: none; }
+    main { padding-top: 2.25rem; }
+    .lab { padding: 1.2rem 1.1rem; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <header>
+<a class="skip" href="#content">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <div class="brand-group">
+      <a class="home-link" href="https://jhgbrt.github.io/" aria-label="jhgbrt: all projects"><svg class="mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#5b3fd9"/><path d="M8 22 15 11 24 20" stroke="#fff" stroke-width="2.5" fill="none"/><circle cx="8" cy="22" r="3.5" fill="#fff"/><circle cx="15" cy="11" r="3.5" fill="#fff"/><circle cx="24" cy="20" r="3.5" fill="#fff"/></svg><span>jhgbrt</span></a>
+      <span class="slash" aria-hidden="true">/</span>
+      <a class="brand" href="./" aria-current="page">ConcurrencyLabs</a>
+    </div>
+    <a class="header-link" href="https://github.com/jhgbrt/ConcurrencyLabs">GitHub</a>
+  </div>
+</header>
+<main id="content" class="wrap">
+<div class="prose">
+  <header class="intro">
     <div class="kicker mono">.NET 11 · xUnit v3</div>
     <h1>ConcurrencyLabs</h1>
     <p class="lede">Five unit tests about concurrency and memory behaviour in .NET. Every test fails on purpose.
@@ -164,9 +231,13 @@ return _value;          // read 2</code></pre>
     </details>
   </article>
 
-  <footer>
-    Source code: <a href="https://github.com/jhgbrt/ConcurrencyLabs">github.com/jhgbrt/ConcurrencyLabs</a>
-  </footer>
+</div>
 </main>
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Source code: <a href="https://github.com/jhgbrt/ConcurrencyLabs">github.com/jhgbrt/ConcurrencyLabs</a></span>
+    <nav class="family" aria-label="jhgbrt projects"><a class="home-link" href="https://jhgbrt.github.io/">jhgbrt</a><a href="https://jhgbrt.github.io/graph/">graph</a><a href="https://jhgbrt.github.io/netcsv/">netcsv</a><a href="https://jhgbrt.github.io/yadal/">yadal</a><a href="https://jhgbrt.github.io/diff-match-patch/">diff-match-patch</a><a href="https://jhgbrt.github.io/netpdf/">netpdf</a></nav>
+  </div>
+</footer>
 </body>
 </html>
